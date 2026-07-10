@@ -6,3 +6,5 @@ __pycache__/
 # ของส่วนตัว/ชั่วคราว
 .claude/
 *.log
+demo_script.md
+slides_outline.md
