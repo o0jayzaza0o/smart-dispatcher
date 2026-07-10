@@ -1,0 +1,5 @@
+# dependencies ของ Smart AI Police Dispatcher — ปักเวอร์ชันตามที่ทดสอบผ่านแล้ว
+fastapi==0.139.0
+uvicorn==0.51.0
+websockets==16.0
+faster-whisper==1.2.1

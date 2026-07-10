@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>โทร 191 — แจ้งเหตุฉุกเฉิน</title>
+  <style>
+    /* ---------- สไตล์หน้าจอโทรฉุกเฉิน: พื้นเข้ม ปุ่มแดงใหญ่กลางจอ ---------- */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #111318;               /* พื้นหลังเข้มแบบแอปโทรศัพท์ */
+      color: #e8e8e8;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      text-align: center;
+    }
+
+    h1 { font-size: 1.4rem; font-weight: 600; color: #aab; }
+
+    /* ปุ่มโทรสีแดงใหญ่ ทรงกลม */
+    #callBtn {
+      width: 200px;
+      height: 200px;
+      border-radius: 50%;
+      border: none;
+      background: #e02424;
+      color: #fff;
+      font-size: 2rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 0 0 0 rgba(224, 36, 36, 0.6);
+      animation: pulse 2s infinite;       /* กระพริบเบาๆ ให้รู้ว่ากดได้ */
+    }
+    #callBtn:active { transform: scale(0.96); }
+    @keyframes pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(224, 36, 36, 0.5); }
+      70%  { box-shadow: 0 0 0 30px rgba(224, 36, 36, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(224, 36, 36, 0); }
+    }
+
+    /* ปุ่มวางสายสีเทา (โผล่มาระหว่างสาย) */
+    #hangupBtn {
+      width: 140px;
+      height: 60px;
+      border-radius: 30px;
+      border: none;
+      background: #555;
+      color: #fff;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+    #hangupBtn:active { transform: scale(0.96); }
+
+    /* เวลานับเดินระหว่างสาย */
+    #timer { font-size: 2.2rem; font-variant-numeric: tabular-nums; letter-spacing: 2px; }
+
+    #status { font-size: 1.05rem; color: #9ab; min-height: 1.4em; }
+
+    .hidden { display: none !important; }
+
+    /* จุดแดงกระพริบ = กำลังอัดเสียง */
+    .rec-dot {
+      display: inline-block;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #e02424;
+      margin-right: 8px;
+      animation: blink 1s infinite;
+    }
+    @keyframes blink { 50% { opacity: 0.2; } }
+  </style>
+</head>
+<body>
+
+  <!-- ===== หน้าจอก่อนโทร ===== -->
+  <div id="idleScreen">
+    <h1>เหตุด่วนเหตุร้าย แจ้งตำรวจ</h1>
+    <br>
+    <button id="callBtn">โทร<br>191</button>
+    <p id="idleHint" style="margin-top:20px; color:#778;">กดปุ่มเพื่อแจ้งเหตุ — ระบบจะขอใช้ไมค์และตำแหน่งของคุณ</p>
+  </div>
+
+  <!-- ===== หน้าจอระหว่างสาย (ซ่อนไว้ก่อน) ===== -->
+  <div id="callScreen" class="hidden">
+    <p id="status"><span class="rec-dot"></span>กำลังเชื่อมต่อเจ้าหน้าที่...</p>
+    <div id="timer">00:00</div>
+    <br>
+    <button id="hangupBtn">วางสาย</button>
+  </div>
+
+  <script>
+    // ================================================================
+    // caller.html — ฝั่งประชาชนผู้แจ้งเหตุ (TASK 3)
+    // ลำดับการทำงานตามโปรโตคอล CLAUDE.md ข้อ 5:
+    //   กดโทร -> ขอไมค์ + ขอ GPS -> เปิด WebSocket -> ส่ง call_start
+    //   -> อัดเสียงส่งเป็น binary ทุก 4 วินาที -> วางสายส่ง call_end
+    // ================================================================
+
+    const idleScreen = document.getElementById("idleScreen");
+    const callScreen = document.getElementById("callScreen");
+    const callBtn    = document.getElementById("callBtn");
+    const hangupBtn  = document.getElementById("hangupBtn");
+    const timerEl    = document.getElementById("timer");
+    const statusEl   = document.getElementById("status");
+
+    // ตัวแปรสถานะของสายปัจจุบัน
+    let ws = null;            // WebSocket ไปหา server
+    let micStream = null;     // สายสัญญาณจากไมค์
+    let recorder = null;      // MediaRecorder ตัวที่กำลังอัดอยู่
+    let chunkTimer = null;    // ตัวจับเวลา หั่นก้อนเสียงทุก 4 วินาที
+    let clockTimer = null;    // ตัวจับเวลา เดินนาฬิกาบนจอ
+    let inCall = false;       // อยู่ระหว่างสายหรือไม่
+
+    const CHUNK_MS = 4000;    // หั่นเสียงก้อนละ 4 วินาที (ตาม spec)
+
+    // ---------- กดปุ่มโทร 191 ----------
+    callBtn.addEventListener("click", startCall);
+    hangupBtn.addEventListener("click", endCall);
+
+    async function startCall() {
+      callBtn.disabled = true;
+      try {
+        // 1) ขอสิทธิ์ไมโครโฟน (เบราว์เซอร์จะเด้งถามผู้ใช้)
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+        // 2) ขอพิกัด GPS (เด้งถามอีกอย่าง)
+        const pos = await getPosition();
+
+        // 3) เปิด WebSocket ไปที่ /ws/call (รองรับทั้ง http และ https)
+        const proto = location.protocol === "https:" ? "wss" : "ws";
+        ws = new WebSocket(`${proto}://${location.host}/ws/call`);
+        ws.onopen = () => {
+          // 4) แจ้ง server ว่าเริ่มสาย พร้อมพิกัด
+          ws.send(JSON.stringify({ type: "call_start", lat: pos.lat, lon: pos.lon }));
+          inCall = true;
+          showCallScreen();
+          startClock();
+          recordChunk();   // 5) เริ่มอัดเสียงก้อนแรก
+        };
+        ws.onclose = () => { if (inCall) endCall(); };  // server ปิด/เน็ตหลุด -> จบสายให้เรียบร้อย
+      } catch (err) {
+        // ผู้ใช้กดไม่อนุญาต หรือเครื่องไม่มีไมค์/GPS
+        alert("เริ่มสายไม่ได้: " + err.message + "\nกรุณาอนุญาตให้ใช้ไมโครโฟนและตำแหน่ง แล้วลองใหม่");
+        cleanup();
+      }
+      callBtn.disabled = false;
+    }
+
+    // ขอพิกัดจากเบราว์เซอร์ (ห่อ callback เป็น Promise ให้ await ได้)
+    // ถ้าผู้ใช้ไม่ให้ตำแหน่ง: ใช้พิกัดกลางหาดใหญ่แทน เพื่อให้ demo เดินต่อได้
+    function getPosition() {
+      return new Promise((resolve) => {
+        if (!navigator.geolocation) {
+          resolve({ lat: 7.0086, lon: 100.4747 });
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+          ()  => resolve({ lat: 7.0086, lon: 100.4747 }),   // ถูกปฏิเสธ/หาไม่เจอ -> ค่าสำรอง
+          { enableHighAccuracy: true, timeout: 8000 }
+        );
+      });
+    }
+
+    // ---------- อัดเสียงทีละก้อน 4 วินาที ----------
+    // เทคนิคสำคัญ: สร้าง MediaRecorder ใหม่ทุกก้อน (ไม่ใช้ timeslice)
+    // เพื่อให้ทุกก้อนเป็นไฟล์ webm สมบูรณ์ ถอดเสียงแยกก้อนได้ใน TASK 5
+    function recordChunk() {
+      if (!inCall || !micStream) return;
+
+      recorder = new MediaRecorder(micStream, { mimeType: "audio/webm" });
+
+      recorder.ondataavailable = async (e) => {
+        // ได้ก้อนเสียงครบแล้ว -> ส่งเป็น binary frame ไปหา server
+        if (e.data.size > 0 && ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(await e.data.arrayBuffer());
+        }
+      };
+
+      // พออัดจบก้อนนี้ ให้เริ่มอัดก้อนถัดไปทันที (ถ้ายังไม่วางสาย)
+      recorder.onstop = () => { if (inCall) recordChunk(); };
+
+      recorder.start();
+      chunkTimer = setTimeout(() => {
+        if (recorder.state === "recording") recorder.stop();
+      }, CHUNK_MS);
+    }
+
+    // ---------- วางสาย ----------
+    function endCall() {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "call_end" }));
+      }
+      cleanup();
+    }
+
+    // เก็บกวาดทุกอย่างกลับสู่สภาพก่อนโทร
+    function cleanup() {
+      inCall = false;
+      clearTimeout(chunkTimer);
+      clearInterval(clockTimer);
+      if (recorder && recorder.state === "recording") recorder.stop();
+      recorder = null;
+      if (micStream) {
+        micStream.getTracks().forEach((t) => t.stop());  // ปิดไมค์ (ไฟแดงเบราว์เซอร์ดับ)
+        micStream = null;
+      }
+      if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+      callScreen.classList.add("hidden");
+      idleScreen.classList.remove("hidden");
+      timerEl.textContent = "00:00";
+    }
+
+    // ---------- UI ระหว่างสาย ----------
+    function showCallScreen() {
+      idleScreen.classList.add("hidden");
+      callScreen.classList.remove("hidden");
+      statusEl.innerHTML = '<span class="rec-dot"></span>กำลังเชื่อมต่อเจ้าหน้าที่...';
+    }
+
+    // นาฬิกานับเวลาสาย mm:ss
+    function startClock() {
+      const t0 = Date.now();
+      clockTimer = setInterval(() => {
+        const s = Math.floor((Date.now() - t0) / 1000);
+        const mm = String(Math.floor(s / 60)).padStart(2, "0");
+        const ss = String(s % 60).padStart(2, "0");
+        timerEl.textContent = `${mm}:${ss}`;
+      }, 500);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# ของที่ไม่ต้องเข้า Docker image
+venv/
+__pycache__/
+*.pyc
+cloud_tools/
+remote_stt_notebook.py
+CLAUDE.md
+.claude/
+.git/

@@ -1,0 +1,8 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# ของส่วนตัว/ชั่วคราว
+.claude/
+*.log
