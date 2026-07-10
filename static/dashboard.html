@@ -156,6 +156,11 @@
       </div>
 
       <div class="panel">
+        <h2>หน่วยรับผิดชอบพื้นที่ (จับคู่จาก GPS อัตโนมัติ)</h2>
+        <div id="unitBox" style="line-height:1.8;">–</div>
+      </div>
+
+      <div class="panel">
         <h2>ฟอร์มเหตุ (AI กรอกให้อัตโนมัติ)</h2>
         <div class="field"><label>ประเภทเหตุ</label><input id="fType" readonly></div>
         <div class="field"><label>สถานที่ (จากคำพูด)</label><input id="fLocation" readonly></div>
@@ -188,6 +193,42 @@
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
 
+    // ---------- หน่วยรับผิดชอบพื้นที่ (auto-routing) ----------
+    // พิกัดสถานีจริงย่านหาดใหญ่ / ชื่อเจ้าหน้าที่เป็นข้อมูลสมมติเพื่อ demo
+    const PATROL_UNITS = [
+      { station: "สภ.หาดใหญ่",  officer: "ร.ต.อ. สมชาย ใจกล้า",   phone: "074-243-021", lat: 7.0095, lon: 100.4680 },
+      { station: "สภ.คอหงส์",   officer: "ร.ต.ท. วิรัตน์ ดำรงเดช", phone: "074-211-666", lat: 7.0069, lon: 100.4980 },
+      { station: "สภ.ควนลัง",   officer: "ร.ต.ท. อนุชา ภักดีคีรี",  phone: "074-251-333", lat: 6.9930, lon: 100.4340 },
+      { station: "สภ.คลองแห",  officer: "ร.ต.อ. ประวิทย์ แสงทอง", phone: "074-580-222", lat: 7.0400, lon: 100.4780 },
+      { station: "สภ.บ้านพรุ",  officer: "ร.ต.ท. เกรียงไกร หนูวงศ์", phone: "074-292-111", lat: 6.9370, lon: 100.4700 },
+    ];
+
+    // ปักหมุดสถานี (สี่เหลี่ยมน้ำเงินเล็กๆ ให้ต่างจากหมุดสายแจ้งเหตุ)
+    PATROL_UNITS.forEach((u) => {
+      L.circleMarker([u.lat, u.lon], {
+        radius: 6, weight: 2, color: "#4f83ff", fillColor: "#4f83ff", fillOpacity: 0.9,
+      }).addTo(map).bindPopup(`🚓 ${u.station}<br>${u.officer}<br>☎ ${u.phone}`);
+    });
+
+    // ระยะทางบนพื้นโลก (กม.) แบบ Haversine — ใช้หาสถานีที่ใกล้จุดเกิดเหตุที่สุด
+    function distanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371, rad = Math.PI / 180;
+      const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // คืนหน่วยที่ใกล้พิกัดผู้แจ้งที่สุด พร้อมระยะทาง
+    function nearestUnit(lat, lon) {
+      let best = null, bestKm = Infinity;
+      PATROL_UNITS.forEach((u) => {
+        const km = distanceKm(lat, lon, u.lat, u.lon);
+        if (km < bestKm) { bestKm = km; best = u; }
+      });
+      return { ...best, km: bestKm };
+    }
+
     // ---------- ตัวช่วยเรื่องสีตาม urgency_level ----------
     // 5-4 = แดง, 3 = เหลือง, 1-2 = เขียว, ยังไม่วิเคราะห์ = เทา
     function urgencyClass(level) {
@@ -213,9 +254,10 @@
       if (msg.type === "call_ended") onCallEnded(msg);
     }
 
-    // --- สายใหม่: สร้างการ์ด + ปักหมุดทันที ---
+    // --- สายใหม่: สร้างการ์ด + ปักหมุดทันที + จับคู่หน่วยรับผิดชอบจาก GPS ---
     function onNewCall(msg) {
-      const c = { lat: msg.lat, lon: msg.lon, texts: [], analysis: null, marker: null, ended: false };
+      const c = { lat: msg.lat, lon: msg.lon, texts: [], analysis: null, marker: null, ended: false,
+                  unit: nearestUnit(msg.lat, msg.lon) };
       calls[msg.call_id] = c;
 
       // ปักหมุดวงกลม (เทา = ยังไม่วิเคราะห์) + popup บอกรหัสสาย
@@ -321,6 +363,13 @@
       box.innerHTML = c.texts.map((t) => `<p>${t}</p>`).join("")
         || '<p style="color:#667">รอเสียงจากผู้แจ้ง...</p>';
       box.scrollTop = box.scrollHeight;
+
+      // หน่วยรับผิดชอบพื้นที่ (จับคู่ไว้แล้วตั้งแต่สายเข้า)
+      const u = c.unit;
+      document.getElementById("unitBox").innerHTML = u ? `
+        🚓 <b>${u.station}</b> (ห่างจุดเกิดเหตุ ${u.km.toFixed(1)} กม.)<br>
+        👮 ${u.officer} — สายตรวจเวรประจำโซน<br>
+        ☎ <b>${u.phone}</b>` : "–";
 
       // ป้ายความเร่งด่วน + ฟอร์ม auto-fill
       const a = c.analysis;
