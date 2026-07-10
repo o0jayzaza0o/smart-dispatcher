@@ -12,7 +12,7 @@
 - [x] TASK 3 — caller.html
 - [x] TASK 4 — dashboard.html  << จบ Phase 1: ทดสอบครบวงจร
 - [x] TASK 5 — เปิด faster-whisper จริง (local: small บน CPU + remote: large-v3 บน AMD MI300X, fallback อัตโนมัติ)
-- [ ] TASK 6 — ต่อ Fireworks จริง (รอ credit)
+- [x] TASK 6 — ต่อ Fireworks จริง (โมเดล deepseek-v4-pro — Gemma ถูกถอดจาก Fireworks แล้ว, ทดสอบ triage จริงผ่าน)
 - [x] TASK 7 — Docker (image 1.72GB อบโมเดล small ไว้ในตัว, ENV คุมโหมด STT ได้ตอน run)
 - [ ] TASK 8 — README
 
@@ -47,7 +47,7 @@
 
 - Backend: **Python 3.12 + FastAPI + WebSocket**, serve ทุกอย่างจากพอร์ตเดียว (8000)
 - STT: **faster-whisper** (dev ใช้รุ่น small บน CPU / deploy สลับเป็น large-v3 ผ่านตัวแปร config เดียว)
-- LLM วิเคราะห์: **Fireworks AI API (โมเดล Gemma)** — มีไฟล์ `fireworks_triage.py` อยู่แล้ว **ห้ามเขียนใหม่/แก้ไข**
+- LLM วิเคราะห์: **Fireworks AI API (โมเดล deepseek-v4-pro — เดิมคือ Gemma แต่ Fireworks เลิกให้บริการ ก.ค. 2026, ผู้ใช้อนุมัติเปลี่ยนแล้ว)** — ไฟล์ `fireworks_triage.py` **ห้ามเขียนใหม่/แก้ไขโดยไม่ถามก่อน**
 - หน้า Caller และ Dashboard: **HTML + vanilla JavaScript อย่างละ 1 ไฟล์** (ไม่ใช้ React/framework ใดๆ)
 - แผนที่: **Leaflet.js + OpenStreetMap** (ฟรี ไม่ต้องมี API key — ห้ามใช้ Google Maps)
 - สุดท้าย: Dockerfile เดียว รันทั้งระบบ (กติกา hackathon บังคับ containerized)

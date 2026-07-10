@@ -23,9 +23,10 @@ API_KEY = os.environ.get("FIREWORKS_API_KEY", "")
 # ที่อยู่ของ Fireworks (มาตรฐานเดียวกับ OpenAI จึงย้ายค่ายง่ายมาก)
 API_URL = "https://api.fireworks.ai/inference/v1/chat/completions"
 
-# โมเดลที่ใช้ — hackathon นี้ผูกกับ Gemma บน Fireworks
+# โมเดลที่ใช้ — เดิมเป็น Gemma แต่ Fireworks เลิกให้บริการแล้ว (ก.ค. 2026)
+# เปลี่ยนเป็น DeepSeek V4 Pro: ทดสอบแล้วตอบ JSON ตรง contract + ภาษาไทยแม่น
 # (เช็คชื่อรุ่นล่าสุดได้ที่ fireworks.ai/models แล้วแก้บรรทัดนี้บรรทัดเดียว)
-MODEL = "accounts/fireworks/models/gemma-3-27b-it"
+MODEL = "accounts/fireworks/models/deepseek-v4-pro"
 
 # ---------------------------------------------------------------
 # ส่วนที่ 2: คำสั่งกำกับ AI (System Prompt)

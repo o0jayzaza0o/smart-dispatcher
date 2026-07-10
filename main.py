@@ -182,12 +182,17 @@ async def ws_call(websocket: WebSocket):
                 })
 
                 # เอาข้อความสะสมทั้งสายส่งให้ AI วิเคราะห์ แล้วส่งผลให้ dashboard
-                analysis = await asyncio.to_thread(analyze_call, full_transcript)
-                await broadcast({
-                    "type": "analysis",
-                    "call_id": call_id,
-                    "data": analysis,
-                })
+                # กติกาเหล็ก: AI วิเคราะห์พัง (เน็ตล่ม/โมเดลเปลี่ยน/key หมดอายุ)
+                # ห้ามทำสายหลุด — transcript ยังต้องไหลต่อ แค่ฟอร์มไม่อัปเดต
+                try:
+                    analysis = await asyncio.to_thread(analyze_call, full_transcript)
+                    await broadcast({
+                        "type": "analysis",
+                        "call_id": call_id,
+                        "data": analysis,
+                    })
+                except Exception as e:
+                    print(f"[triage] วิเคราะห์ไม่สำเร็จ (สายยังไปต่อ): {e}")
 
     except WebSocketDisconnect:
         pass
